@@ -1,0 +1,223 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local localPlayer = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+-- ===== GUI =====
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "HEADSHOT_ESPN_GUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = localPlayer:WaitForChild("PlayerGui")
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 240, 0, 120)
+mainFrame.Position = UDim2.new(0.35, 0, 0.08, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
+mainFrame.BorderSizePixel = 3
+mainFrame.Parent = screenGui
+
+-- ===== GUI Rainbow Outline =====
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 6)
+uiCorner.Parent = mainFrame
+
+RunService.RenderStepped:Connect(function()
+	local hue = (tick() % 5) / 5
+	mainFrame.BorderColor3 = Color3.fromHSV(hue, 1, 1)
+end)
+
+-- ===== Title Rainbow =====
+local header = Instance.new("TextLabel", mainFrame)
+header.Size = UDim2.new(1, 0, 0, 32)
+header.Position = UDim2.new(0, 0, 0, 5)
+header.BackgroundTransparency = 1
+header.Text = "HEADSHOT ESPN"
+header.Font = Enum.Font.SourceSansBold
+header.TextSize = 22
+header.TextXAlignment = Enum.TextXAlignment.Center
+
+RunService.RenderStepped:Connect(function()
+    local hue = (tick() % 5) / 5
+    header.TextColor3 = Color3.fromHSV(hue, 1, 1)
+end)
+
+-- ===== Buttons =====
+local aimBtn = Instance.new("TextButton", mainFrame)
+aimBtn.Size = UDim2.new(0.95, 0, 0, 30)
+aimBtn.Position = UDim2.new(0, 5, 0, 42)
+aimBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+aimBtn.TextColor3 = Color3.fromRGB(255,255,255)
+aimBtn.Font = Enum.Font.SourceSans
+aimBtn.TextSize = 16
+aimBtn.Text = "Aimbot: OFF"
+
+local espBtn = Instance.new("TextButton", mainFrame)
+espBtn.Size = UDim2.new(0.95, 0, 0, 30)
+espBtn.Position = UDim2.new(0, 5, 0, 80)
+espBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+espBtn.TextColor3 = Color3.fromRGB(255,255,255)
+espBtn.Font = Enum.Font.SourceSans
+espBtn.TextSize = 16
+espBtn.Text = "ESP: OFF"
+
+-- ===== Drag GUI =====
+local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+mainFrame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = mainFrame.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then dragging = false end
+		end)
+	end
+end)
+mainFrame.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if input == dragInput and dragging and dragStart and startPos then
+		local delta = input.Position - dragStart
+		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
+
+-- ===== FOV Circle =====
+local circle = Drawing.new("Circle")
+circle.Thickness = 2
+circle.NumSides = 100
+circle.Radius = 120
+circle.Filled = false
+circle.Visible = false
+
+-- rainbow FOV circle
+RunService.RenderStepped:Connect(function()
+	local hue = (tick() % 5) / 5
+	circle.Color = Color3.fromHSV(hue, 1, 1)
+	local vps = camera.ViewportSize
+	circle.Position = Vector2.new(vps.X/2, vps.Y/2)
+end)
+
+-- ===== ESP =====
+local espEnabled, aimEnabled = false, false
+local espTable = {}
+
+local function getTeamColor(player)
+	if player.Team and player.Team.TeamColor then
+		return player.Team.TeamColor.Color
+	end
+	return Color3.fromRGB(255,255,255)
+end
+
+local function createESPFor(player)
+	if player == localPlayer or espTable[player] then return end
+	local box = Drawing.new("Square")
+	box.Thickness = 2
+	box.Filled = false
+	local name = Drawing.new("Text")
+	name.Size = 12
+	name.Center = true
+	name.Outline = true
+	local distTxt = Drawing.new("Text")
+	distTxt.Size = 14
+	distTxt.Center = true
+	distTxt.Outline = true
+	distTxt.Color = Color3.fromRGB(255,255,255)
+	espTable[player] = {box = box, name = name, dist = distTxt}
+end
+
+local function removeESPFor(player)
+	local data = espTable[player]
+	if not data then return end
+	pcall(function() data.box:Remove() end)
+	pcall(function() data.name:Remove() end)
+	pcall(function() data.dist:Remove() end)
+	espTable[player] = nil
+end
+
+for _, pl in ipairs(Players:GetPlayers()) do createESPFor(pl) end
+Players.PlayerAdded:Connect(createESPFor)
+Players.PlayerRemoving:Connect(removeESPFor)
+
+local function worldToViewportVec(pos)
+	local p, onScreen = camera:WorldToViewportPoint(pos)
+	return Vector2.new(p.X, p.Y), onScreen, p.Z
+end
+
+-- ===== Main Loop =====
+RunService.RenderStepped:Connect(function()
+	local vps = camera.ViewportSize
+
+	-- ESP
+	for player, data in pairs(espTable) do
+		local char = player.Character
+		if espEnabled and char and char:FindFirstChild("HumanoidRootPart") and char:FindFirstChild("Head") then
+			local root, head = char.HumanoidRootPart, char.Head
+			local topPos, topVis = worldToViewportVec(head.Position + Vector3.new(0,0.5,0))
+			local bottomPos, botVis = worldToViewportVec(root.Position - Vector3.new(0,3,0))
+			local centerPos, cenVis = worldToViewportVec(root.Position)
+
+			if topVis and botVis and cenVis then
+				local height = math.abs(bottomPos.Y - topPos.Y)
+				local width = height/2.5
+				local x, y = centerPos.X - width/2, topPos.Y
+
+				data.box.Size = Vector2.new(width, height)
+				data.box.Position = Vector2.new(x, y)
+				data.box.Color = getTeamColor(player)
+				data.box.Visible = true
+
+				data.name.Text = player.Name
+				data.name.Position = Vector2.new(centerPos.X, topPos.Y - 14)
+				data.name.Color = getTeamColor(player)
+				data.name.Visible = true
+
+				local dist = math.floor((localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") 
+					and (localPlayer.Character.HumanoidRootPart.Position - root.Position).Magnitude) or 0)
+				data.dist.Text = "["..dist.." studs]"
+				data.dist.Position = Vector2.new(centerPos.X, bottomPos.Y + 14)
+				data.dist.Visible = true
+			else
+				data.box.Visible, data.name.Visible, data.dist.Visible = false, false, false
+			end
+		else
+			data.box.Visible, data.name.Visible, data.dist.Visible = false, false, false
+		end
+	end
+
+	-- Aimbot
+	if aimEnabled then
+		local center = Vector2.new(vps.X/2, vps.Y/2)
+		local best, bestDist = nil, 9999
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player ~= localPlayer and player.Character and player.Character:FindFirstChild("Head") then
+				local headPos, onScreen = worldToViewportVec(player.Character.Head.Position)
+				if onScreen then
+					local d = (headPos - center).Magnitude
+					if d <= circle.Radius and d < bestDist then
+						bestDist, best = d, player.Character.Head
+					end
+				end
+			end
+		end
+		if best then
+			-- AimBot lebih kuat & cepat
+			camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, best.Position), 0.8)
+		end
+	end
+end)
+
+-- ===== Button Events =====
+espBtn.MouseButton1Click:Connect(function()
+	espEnabled = not espEnabled
+	espBtn.Text = espEnabled and "ESP: ON" or "ESP: OFF"
+end)
+
+aimBtn.MouseButton1Click:Connect(function()
+	aimEnabled = not aimEnabled
+	aimBtn.Text = aimEnabled and "Aimbot: ON" or "Aimbot: OFF"
+	circle.Visible = aimEnabled
+end)
